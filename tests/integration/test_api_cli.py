@@ -33,6 +33,7 @@ def _validated_bundle_with_dictionary(
     manifest_path = dictionary_path.parent / "model_manifest.json"
     manifest_path.write_text("{}\n", encoding="utf-8")
     return model_download._validated_bundle(
+        language=Language.ZH,
         chunker_dir=models.chunker_dir,
         aligner_dir=models.aligner_dir,
         manifest_path=manifest_path,
@@ -470,3 +471,41 @@ def test_cli_mandarin_language_mismatch_precedes_missing_model_io(
     payload = json.loads(streams.err)
     assert payload["code"] == "language_mismatch"
     assert payload["context"]["component"] == "transcript"
+
+
+@pytest.mark.parametrize("with_user", [False, True])
+@pytest.mark.parametrize("batch", [False, True])
+def test_english_reference_and_override(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, with_user: bool, batch: bool
+) -> None:
+    fixture = make_integration_fixture(tmp_path)
+    manifest = tmp_path / "model_manifest.json"
+    manifest.write_text("{}")
+    system = tmp_path / "system.dict"
+    system.write_text("alpha AH\nbeta B\n")
+    fixture.lexicon_path.write_text("alpha AH\n")
+    models = model_download._validated_bundle(
+        chunker_dir=fixture.models.chunker_dir,
+        aligner_dir=fixture.models.aligner_dir,
+        manifest_path=manifest,
+        dictionary_path=system,
+        language=Language.EN,
+    )
+    assert not model_download.has_validated_system_dictionary(models, language=Language.ZH)
+    monkeypatch.setattr(hf_local, "LocalHuggingFaceInferenceFactory", FakeInferenceFactory)
+    with FlexAligner(
+        models=models,
+        lexicon_path=fixture.lexicon_path if with_user else None,
+        options=AlignmentOptions(pronunciation_mode=PronunciationMode.LEXICON_ONLY),
+    ) as engine:
+        if batch:
+            (item,) = engine.iter_batch([fixture.request])
+            assert item.status == "succeeded"
+        else:
+            engine.align(fixture.request)
+    metadata = fixture.request.output.chunk_metadata_path
+    assert metadata is not None
+    assert [w["pronunciation_source"] for w in json.loads(metadata.read_text())["words"]] == [
+        "user" if with_user else "system",
+        "system",
+    ]

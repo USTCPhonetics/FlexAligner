@@ -130,7 +130,7 @@ _CAPABILITIES = (
     Capability(
         id=CapabilityId.AUTO_MODEL_DOWNLOAD,
         status=CapabilityStatus.AVAILABLE,
-        summary="CLI cache resolution and confirmed download of the pinned English bundle.",
+        summary="CLI cache resolution and confirmed download of pinned English and Mandarin bundles.",
     ),
     Capability(
         id=CapabilityId.PYTHON_AUTO_MODEL_RESOLUTION,

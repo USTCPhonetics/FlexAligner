@@ -89,6 +89,8 @@ def audit_wheel(path: Path, *, expected_name: str, expected_version: str) -> Non
         raise RuntimeError("Main wheel must expose the exact English language pack via [en]")
     if not contains_suffix(names, "flexaligner/__init__.py"):
         raise RuntimeError("Wheel does not contain flexaligner/__init__.py")
+    if "flexaligner/assets/model_manifest.json" not in names:
+        raise RuntimeError("Missing offline model catalog")
     if not contains_suffix(names, "flexaligner/py.typed"):
         raise RuntimeError(
             "Wheel declares Typing :: Typed but does not contain flexaligner/py.typed"
@@ -110,6 +112,7 @@ def audit_sdist(path: Path) -> None:
         "README.md",
         "pyproject.toml",
         "src/flexaligner/__init__.py",
+        "src/flexaligner/assets/model_manifest.json",
     )
     missing = [suffix for suffix in required if not contains_suffix(names, suffix)]
     if missing:

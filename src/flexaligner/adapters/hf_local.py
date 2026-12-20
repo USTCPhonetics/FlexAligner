@@ -644,6 +644,30 @@ def _clear_exception_traceback_frames(exc: BaseException) -> None:
         current = current.__cause__ if current.__cause__ is not None else current.__context__
 
 
+def _pos_conv_options(model_dir: Path) -> dict[str, Any]:
+    """Normalize legacy Wav2Vec2 keys before Transformers compares key names."""
+    checkpoint = model_dir / "model.safetensors"
+    if not checkpoint.is_file():
+        return {}
+    prefix = "wav2vec2.encoder.pos_conv_embed.conv."
+    names = {
+        prefix + "weight_g": prefix + "parametrizations.weight.original0",
+        prefix + "weight_v": prefix + "parametrizations.weight.original1",
+    }
+    # Keep optional imports lazy and leave unrelated/modern checkpoints to HF.
+    safe_open = importlib.import_module("safetensors").safe_open
+    with safe_open(str(checkpoint), framework="pt", device="cpu") as archive:
+        ordered_keys = archive.keys()
+        keys = set(ordered_keys)
+        if not keys.intersection(names) or (archive.metadata() or {}).get("format") != "pt":
+            return {}
+        if not keys.issuperset(names) or keys.intersection(names.values()):
+            raise ValueError(
+                "Incomplete or conflicting Wav2Vec2 positional weight normalization keys"
+            )
+        return {"state_dict": {names.get(k, k): archive.get_tensor(k) for k in ordered_keys}}
+
+
 def _load_local_session_impl(
     *,
     kind: str,
@@ -661,6 +685,7 @@ def _load_local_session_impl(
         )
         model = transformers_api.AutoModelForCTC.from_pretrained(
             str(model_dir),
+            **_pos_conv_options(model_dir),
             **load_options,
         )
         cpu = torch_api.device("cpu")

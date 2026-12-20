@@ -26,6 +26,7 @@ from .contracts import (
     PronunciationMode,
 )
 from .errors import ArtifactExistsError, ConfigurationError, EngineClosedError, FlexAlignerError
+from .lexicon_policy import resolve_lexicon
 from .model_download import has_validated_system_dictionary
 from .ports import AlignmentPipelinePort
 
@@ -142,12 +143,10 @@ class FlexAligner:
             else CapabilityId.MANDARIN
         )
         if self._lexicon_path is None and not (
-            selected_options.language is Language.ZH
-            and has_validated_system_dictionary(self._models)
+            has_validated_system_dictionary(self._models, language=selected_options.language)
         ):
             raise ConfigurationError(
-                "lexicon_path is required unless a validated Mandarin model bundle supplies "
-                "dictionary_path"
+                "lexicon_path is required unless a validated model bundle supplies dictionary_path"
             )
         if self._pipeline is None:
             from .pipeline import AlignmentPipeline
@@ -193,11 +192,9 @@ class FlexAligner:
     def _validate_batch_setup(self) -> None:
         from .adapters.lexicon_file import (
             load_dense_token_vocab,
-            load_lexicon,
-            merge_lexicons,
             validate_local_model_dir,
         )
-        from .language_validation import validate_lexicon_language, validate_model_language
+        from .language_validation import validate_model_language
 
         try:
             if self._models.manifest_path is not None and not self._models.manifest_path.is_file():
@@ -212,26 +209,7 @@ class FlexAligner:
                 validate_local_model_dir(path, kind)
                 vocabulary = load_dense_token_vocab(path / "vocab.json")
                 validate_model_language(((kind, vocabulary),), self._options.language)
-            system = (
-                load_lexicon(self._models.dictionary_path, source="system")
-                if has_validated_system_dictionary(self._models)
-                and self._models.dictionary_path is not None
-                else None
-            )
-            user = (
-                load_lexicon(self._lexicon_path, source="user")
-                if self._lexicon_path is not None
-                else None
-            )
-            if system is not None and user is not None:
-                lexicon = merge_lexicons(system, user)
-            elif system is not None:
-                lexicon = system
-            elif user is not None:
-                lexicon = user
-            else:
-                raise ConfigurationError("A user or validated system lexicon is required")
-            validate_lexicon_language(lexicon, self._options.language)
+            resolve_lexicon(self._models, self._options.language, self._lexicon_path)
         except FlexAlignerError as error:
             raise ConfigurationError(
                 "Batch model or dictionary configuration is invalid: " + error.message,

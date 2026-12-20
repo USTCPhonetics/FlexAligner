@@ -1,0 +1,54 @@
+{
+  "calibrated": false,
+  "pronunciation_warnings": [
+    {
+      "code": "oov_g2p_fallback",
+      "engine_id": "pypinyin-local-initial-final",
+      "engine_version": "0.55.0",
+      "pronunciation": [
+        "r",
+        "iz4",
+        "ve4",
+        "x",
+        "ing1",
+        "ch",
+        "en2"
+      ],
+      "word": "日月星辰",
+      "word_indices": [
+        0
+      ]
+    }
+  ],
+  "schema_version": "2",
+  "score_kind": "chunker_emission_geometric_mean",
+  "words": [
+    {
+      "chunker_pronunciation": [
+        "r",
+        "iz4",
+        "ve4",
+        "x",
+        "ing1",
+        "ch",
+        "en2"
+      ],
+      "g2p_engine": "pypinyin-local-initial-final",
+      "g2p_version": "0.55.0",
+      "generated_pronunciation": [
+        "r",
+        "iz4",
+        "ve4",
+        "x",
+        "ing1",
+        "ch",
+        "en2"
+      ],
+      "log_value": -0.44914628060411943,
+      "pronunciation_source": "g2p",
+      "value": 0.6381727395717438,
+      "word": "日月星辰",
+      "word_index": 0
+    }
+  ]
+}

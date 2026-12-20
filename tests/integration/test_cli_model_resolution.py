@@ -95,7 +95,8 @@ def test_noninteractive_cache_miss_never_downloads(
     payload = json.loads(streams.err)
     assert status != 0
     assert payload["code"] == "model_cache_miss"
-    assert payload["context"]["suggested_command"] == "flexaligner models fetch --yes"
+    assert str(tmp_path) in payload["context"]["suggested_command"]
+    assert payload["context"]["suggested_command"].endswith("--yes")
 
 
 def test_models_fetch_yes_defaults_to_mirror_and_prints_json(
@@ -117,7 +118,7 @@ def test_models_fetch_yes_defaults_to_mirror_and_prints_json(
     assert calls == [{"cache_dir": tmp_path / "cache", "source": "mirror"}]
     payload = json.loads(streams.out)
     assert payload["revision"] == cli.DEFAULT_MODEL_REVISION
-    assert payload["bundle_release"] == "v0.4.0a1"
+    assert payload["bundle_release"] == "candidate-0.6.0a1"
 
 
 def test_models_fetch_mandarin_uses_language_specific_resolver(

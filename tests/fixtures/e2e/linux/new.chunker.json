@@ -1,0 +1,140 @@
+{
+  "calibrated": false,
+  "pronunciation_warnings": [],
+  "schema_version": "2",
+  "score_kind": "chunker_emission_geometric_mean",
+  "words": [
+    {
+      "chunker_pronunciation": [
+        "DH",
+        "IH",
+        "S"
+      ],
+      "log_value": -1.4977486704786618,
+      "pronunciation_source": "user",
+      "value": 0.22363306555555365,
+      "word": "this",
+      "word_index": 0
+    },
+    {
+      "chunker_pronunciation": [
+        "S",
+        "IH",
+        "N",
+        "TH",
+        "EH",
+        "T",
+        "IH",
+        "K"
+      ],
+      "log_value": -1.0032709946390241,
+      "pronunciation_source": "user",
+      "value": 0.3666780753932315,
+      "word": "synthetic",
+      "word_index": 1
+    },
+    {
+      "chunker_pronunciation": [
+        "IH",
+        "G",
+        "Z",
+        "AE",
+        "M",
+        "P",
+        "AH",
+        "L"
+      ],
+      "log_value": -1.2769286406837637,
+      "pronunciation_source": "user",
+      "value": 0.27889256564723575,
+      "word": "example",
+      "word_index": 2
+    },
+    {
+      "chunker_pronunciation": [
+        "SH",
+        "OW",
+        "Z"
+      ],
+      "log_value": -0.34377688355743885,
+      "pronunciation_source": "user",
+      "value": 0.709087119396855,
+      "word": "shows",
+      "word_index": 3
+    },
+    {
+      "chunker_pronunciation": [
+        "OW",
+        "P",
+        "AH",
+        "N",
+        "F",
+        "AH",
+        "N",
+        "EH",
+        "T",
+        "IH",
+        "K",
+        "S"
+      ],
+      "log_value": -0.15693534018161395,
+      "pronunciation_source": "user",
+      "value": 0.8547593256136533,
+      "word": "openphonetics",
+      "word_index": 4
+    },
+    {
+      "chunker_pronunciation": [
+        "W",
+        "ER",
+        "D"
+      ],
+      "log_value": -0.010497612277201066,
+      "pronunciation_source": "user",
+      "value": 0.9895572953535934,
+      "word": "word",
+      "word_index": 5
+    },
+    {
+      "chunker_pronunciation": [
+        "AE",
+        "N",
+        "D"
+      ],
+      "log_value": -0.0006904154821919898,
+      "pronunciation_source": "user",
+      "value": 0.999309822799736,
+      "word": "and",
+      "word_index": 6
+    },
+    {
+      "chunker_pronunciation": [
+        "F",
+        "OW",
+        "N"
+      ],
+      "log_value": -0.5161826989303032,
+      "pronunciation_source": "user",
+      "value": 0.5967943490244044,
+      "word": "phone",
+      "word_index": 7
+    },
+    {
+      "chunker_pronunciation": [
+        "AH",
+        "L",
+        "AY",
+        "N",
+        "M",
+        "AH",
+        "N",
+        "T"
+      ],
+      "log_value": -0.0226674513942271,
+      "pronunciation_source": "user",
+      "value": 0.9775875250927534,
+      "word": "alignment",
+      "word_index": 8
+    }
+  ]
+}

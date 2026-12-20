@@ -25,6 +25,7 @@ from flexaligner import (
 )
 from flexaligner.model_download import validate_model_snapshot
 from flexaligner.textgrid import parse_textgrid_long, validate_textgrid_structure
+from tests.e2e.frozen_metadata import check_metadata
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MANIFEST_PATH = REPO_ROOT / "tests" / "fixtures" / "e2e" / "mandarin_asset_manifest.json"
@@ -237,12 +238,10 @@ def test_frozen_mandarin_bundle_system_override_and_g2p_paths(
     assert len(g2p.pronunciation_notices) == 1
     assert g2p.pronunciation_notices[0].word == "日月星辰"
 
-    actual_hashes = {
-        "system_textgrid": _sha256(system_grid),
-        "system_metadata": _sha256(system_metadata_path),
-        "override_textgrid": _sha256(override_grid),
-        "override_metadata": _sha256(override_metadata_path),
-        "g2p_textgrid": _sha256(g2p_grid),
-        "g2p_metadata": _sha256(g2p_metadata_path),
-    }
-    assert actual_hashes == EXPECTED_OUTPUT_HASHES
+    for case, grid, metadata_path in (
+        ("system", system_grid, system_metadata_path),
+        ("override", override_grid, override_metadata_path),
+        ("g2p", g2p_grid, g2p_metadata_path),
+    ):
+        assert _sha256(grid) == EXPECTED_OUTPUT_HASHES[f"{case}_textgrid"]
+        check_metadata(metadata_path, case, EXPECTED_OUTPUT_HASHES[f"{case}_metadata"])

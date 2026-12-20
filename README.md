@@ -33,7 +33,7 @@ and phone boundaries within them. The result is a Praat TextGrid; unmatched
 time is represented explicitly as `NULL` rather than hidden inside neighboring
 labels.
 
-The `0.5.0a1` alpha aligns **English and Mandarin on CPU or NVIDIA CUDA**, for
+The `0.6.0a1` alpha aligns **English and Mandarin on CPU or NVIDIA CUDA**, for
 single recordings or local corpora, and writes word- and phone-level Praat
 TextGrids. Web services, automatic language detection, and calibrated confidence
 scores are not part of the current alpha.
@@ -48,7 +48,7 @@ FlexAligner 先定位可靠的文本对应区域，再在其中估计词和音�
 输出为 Praat TextGrid，未匹配时段使用明确的 `NULL` 区间表示，
 而不是被隐藏在相邻标签中。
 
-`0.5.0a1` alpha 支持在 **CPU 或 NVIDIA CUDA 上对齐英语和普通话单条录音或本地语料库**，
+`0.6.0a1` alpha 支持在 **CPU 或 NVIDIA CUDA 上对齐英语和普通话单条录音或本地语料库**，
 输出词级和音素级 Praat TextGrid。Web 服务、自动语言识别和经校准的置信度
 不属于当前 alpha 范围。
 
@@ -93,7 +93,7 @@ python -m pip install torch==2.3.1 --index-url https://download.pytorch.org/whl/
 # macOS (CPU) / macOS 使用 CPU
 # python -m pip install torch==2.3.1
 
-python -m pip install "flexaligner[inference,en,zh,audio]==0.5.0a1"
+python -m pip install "flexaligner[inference,en,zh,audio]==0.6.0a1"
 ```
 
 The CUDA build requires a compatible NVIDIA driver; macOS uses CPU (not MPS).
@@ -103,15 +103,14 @@ Torch 2.3.1 与 Transformers 4.41.2 保持固定版本。
 
 ### 2. Prepare the input / 准备输入
 
-You need an audio file and a UTF-8 transcript. English also requires a UTF-8
-pronunciation dictionary. The validated Mandarin model bundle includes a
-reference dictionary; a custom dictionary is optional. Each dictionary line
-has the form `WORD PHONE1 PHONE2 ...`; phones must match the selected alignment
-model.
+Prepare audio and a UTF-8 transcript. Validated English and Mandarin bundles include
+reference dictionaries. To override pronunciations, pass a UTF-8 file with
+`--lexicon`. Use one `WORD PHONE1 PHONE2 ...` entry per line and phones from
+the selected Aligner vocabulary. Manually supplied model directories require a lexicon.
 
-需要准备音频和 UTF-8 转写文本。英语还需要 UTF-8 发音词典；已验证的普通话
-模型 bundle 已附带参考词典，自定义词典可选。词典每行格式为
-`WORD PHONE1 PHONE2 ...`，音素必须与所选 Aligner 模型的词表一致。
+准备音频和 UTF-8 转写文本。校验通过的英语、普通话模型包均含参考词典。
+如需指定读音，用 `--lexicon` 提供 UTF-8 词典，每行格式为 `WORD PHONE1 PHONE2 ...`，
+音素需与 Aligner 词表兼容。手动指定两个模型目录时必须另外提供词典。
 
 By default, audio must be an uncompressed 16 kHz mono PCM16 WAV. The recommended
 installation also provides explicit conversion for other audio formats.
@@ -121,25 +120,40 @@ installation also provides explicit conversion for other audio formats.
 
 ### 3. Get a model / 获取模型
 
-When an alignment model is not yet available locally, the interactive CLI can
-download it after asking for confirmation. You can also download a model in
-advance:
+List supported languages offline. The quick check examines the manifest, file names
+and sizes. Add `--verify` to check SHA-256, or `--json` for machine-readable output.
+Fetch only the languages you need. The interactive CLI asks before downloading.
 
-本地尚无对齐模型时，交互式 CLI 会在取得确认后下载。也可事先主动下载：
+可离线查看两种语言的安装状态。默认检查清单、文件名和大小，`--verify` 完整校验
+SHA-256，`--json` 输出机器可读结果。按需下载，交互模式会先征求同意。
 
 ```bash
-# English / 英语
+flexaligner models list
 flexaligner models fetch --language en
-
-# Mandarin / 普通话
 flexaligner models fetch --language zh
+flexaligner models list --verify --json
 ```
 
-The models are stored in the local Hugging Face cache. Both the official
-Hugging Face service and `hf-mirror.com` are supported.
+The default source is `hf-mirror.com`. Use `--model-source official` for Hugging Face.
+To inspect another cache, pass the same `--model-cache-dir` to list, fetch and align.
+A new model revision may need a download even if you have an older snapshot.
 
-模型会保存在本地 Hugging Face 缓存中，支持 Hugging Face 官方服务和
-`hf-mirror.com`。
+默认从镜像下载，可用 `--model-source official` 切换到 HF 官网。自定义缓存时，
+查询、下载、对齐都要传入相同的 `--model-cache-dir`。升级模型版本后可能需要重新下载。
+
+```bash
+flexaligner models fetch --language en --model-source official
+flexaligner models fetch --language en --repair
+```
+
+With a trusted manifest, `--repair` fetches only missing or damaged language files,
+then verifies the entire bundle. Add `--yes` for unattended repair. **Using `--yes`
+without `--repair` can force a full download after validation failure.** If the
+manifest is invalid or unknown files are present, inspect the cache or use a new directory.
+
+清单可信时，`--repair` 仅获取缺失或损坏的文件，随后完整校验该语言包。非交互修复
+使用 `--repair --yes`。**单独使用 `--yes` 时，校验失败可能触发整包重下。**
+清单异常或有额外文件时，请检查缓存或指定新目录。
 
 ### 4. Align / 执行对齐
 
@@ -149,7 +163,6 @@ flexaligner align \
   --language en \
   --audio recording.wav \
   --text-file transcript.txt \
-  --lexicon english.dict \
   --output recording.TextGrid
 ```
 
@@ -174,13 +187,17 @@ flexaligner align \
 
 ### Pronunciation fallback / 发音兜底
 
-Custom dictionary entries take priority over the bundled Mandarin reference
-dictionary. Words found in neither dictionary can be handled by the local
-English or tone-bearing Mandarin G2P frontend, with a warning in the CLI.
-Important or ambiguous pronunciations should be specified explicitly.
+In both languages, user entries replace all reference pronunciations for the same
+word. Other words use [CMUdict](https://github.com/cmusphinx/cmudict/tree/74790861f652b15e4ac49015a90074ad62a27690)
+or the AISHELL-1 lexicon. Local G2P handles remaining unknown words and reports
+warnings. Use `--pronunciation-mode lexicon` to reject unknown words.
+English results can change for words previously handled by G2P. Pin software and
+models when reproducing earlier experiments.
 
-自定义词典优先于普通话内置参考词典。两者都未收录的词可由本地英语或
-带调普通话 G2P 前端处理，CLI 会同时给出警告。重要或存在歧义的发音应明确写入词典。
+两种语言都优先使用用户词典，同词的全部候选读音由用户条目替换。其余词依次查
+英语 CMUdict 或普通话 AISHELL-1 参考词典，再由本地 G2P 处理未登录词并提示。
+使用 `--pronunciation-mode lexicon` 可禁用 G2P。旧版英语中曾由 G2P 生成读音的词
+可能改变对齐结果，复现实验请固定软件和模型版本。
 
 ### Device and corpus alignment / 设备与语料库对齐
 
@@ -195,9 +212,9 @@ with `--device cuda:1`; an unavailable explicit device is an error.
 ```bash
 flexaligner align --language en --device cuda:0 \
   --audio recording.wav --text-file transcript.txt \
-  --lexicon english.dict --output recording.TextGrid
+  --output recording.TextGrid
 
-flexaligner batch corpus/ aligned/ --language en --lexicon english.dict
+flexaligner batch corpus/ aligned/ --language en
 flexaligner batch corpus/ aligned/ --language zh --device cpu --skip-existing
 # Pair WAV with UTF-8 .lab instead of .txt / 使用同名 .lab 转写
 flexaligner batch corpus/ aligned/ --language zh --text-extension lab
@@ -310,8 +327,8 @@ graph TD
 - [x] **Model Retrieval:** local caching for English and Mandarin models
 - [x] **Local OOV G2P:** lexicon-first English and Mandarin pronunciation fallback
 - [x] **Audio Frontend:** explicit multi-format decoding, resampling, and conversion
-- [x] **PyPI Public Alpha:** `flexaligner==0.4.0a1`
-- [x] **GPU and Corpus/Batch Processing:** implemented in `0.5.0a1` (release pending)
+- [x] **Offline Model Inventory and Selective Repair:** `models list` and `models fetch --repair`
+- [x] **GPU and Corpus/Batch Processing:** available since `0.5.0a1`
 - [ ] **Web Service and Confidence Calibration**
 
 ## 👨‍💻 Authors & Affiliation / 作者与机构

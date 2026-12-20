@@ -1,0 +1,196 @@
+{
+  "schema_version": 2,
+  "bundle_id": "ustcphonetics-flexaligner-models",
+  "bundle_version": "2026-12-20-bilingual-cmudict",
+  "license": "mixed-see-model-card",
+  "package_compatibility": {
+    "target": "0.6.0a1",
+    "previous_revision": "6720609c167c8ddcd09ea4cb9223aeb569150df8"
+  },
+  "model_contract": {
+    "sample_rate_hz": 16000,
+    "stage2_nominal_stride_samples": 160,
+    "stage2_frame_seconds": 0.01,
+    "mandarin_tone_markers": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "mandarin_optional_sph": true,
+    "mandarin_ri_pronunciation": [
+      "r",
+      "iz4"
+    ]
+  },
+  "provenance": {
+    "en": {
+      "training_dataset": "LibriSpeech ASR corpus",
+      "training_dataset_id": "OpenSLR SLR12",
+      "training_dataset_url": "https://www.openslr.org/12",
+      "training_dataset_license": "CC BY 4.0",
+      "source": "FlexAligner release-tested local English bundle",
+      "dictionary": "CMUdict",
+      "dictionary_url": "https://github.com/cmusphinx/cmudict/tree/74790861f652b15e4ac49015a90074ad62a27690",
+      "dictionary_license": "LICENSE-CMUdict",
+      "dictionary_source_sha256": "81917843c7f44ce2b094ac63873c2c7a4cf802040792c455ba3ca406891c3d22"
+    },
+    "zh": {
+      "training_dataset": "AISHELL-1",
+      "training_dataset_id": "OpenSLR SLR33",
+      "training_dataset_url": "https://www.openslr.org/33",
+      "training_dataset_license": "Apache-2.0",
+      "source": "Provider-supplied AISHELL-1-trained Mandarin bundle",
+      "dictionary": "Pre-supplied AISHELL-1 reference lexicon",
+      "dictionary_license": "Apache-2.0",
+      "ownership_claim": "No ownership claim over the source dataset or reference lexicon"
+    }
+  },
+  "languages": {
+    "en": {
+      "package_status": "available",
+      "chunker_path": "en/chunker",
+      "aligner_path": "en/aligner",
+      "dictionary_path": "en/word.dict"
+    },
+    "zh": {
+      "package_status": "available",
+      "chunker_path": "zh/chunker",
+      "aligner_path": "zh/aligner",
+      "dictionary_path": "zh/word.dict"
+    }
+  },
+  "files": [
+    {
+      "path": "en/chunker/config.json",
+      "size": 1974,
+      "sha256": "610798c18225256e7a9a57d89ee8c7c58f5bd53036bd6c1a056778d4fe76f22b"
+    },
+    {
+      "path": "en/chunker/model.safetensors",
+      "size": 1261967020,
+      "sha256": "a37f390b918db6299c4c5cdfcae201d72e5d002bf3a61b2317fb35d217abf5c0"
+    },
+    {
+      "path": "en/chunker/preprocessor_config.json",
+      "size": 255,
+      "sha256": "e881cb4d0aba9d543f1864fc339ad67169598c8d22b87e9f2690174ebb271129"
+    },
+    {
+      "path": "en/chunker/special_tokens_map.json",
+      "size": 96,
+      "sha256": "9046da57c270c8e74d0f38832b4adce269c9d914ef21d2a0925e7772152dd793"
+    },
+    {
+      "path": "en/chunker/tokenizer_config.json",
+      "size": 5840,
+      "sha256": "b5de7deae553b3e44ad21df1c6f47b720fd9e5ee739e914b283b600c68a40aa0"
+    },
+    {
+      "path": "en/chunker/vocab.json",
+      "size": 575,
+      "sha256": "efb4b0d161b59a4742f721c3012fb222f7d810dc7187225d891323086ba8daa0"
+    },
+    {
+      "path": "en/aligner/config.json",
+      "size": 1974,
+      "sha256": "f95d82cd417576876386dddcc03d500beef6f9e60ed2aae8e0a853c3168e7cc4"
+    },
+    {
+      "path": "en/aligner/model.safetensors",
+      "size": 1262081820,
+      "sha256": "a801f2c89cdd456b2ecd94b7182183ae91af7082f0a1c0e3bf6765d1eceb6347"
+    },
+    {
+      "path": "en/aligner/preprocessor_config.json",
+      "size": 255,
+      "sha256": "e881cb4d0aba9d543f1864fc339ad67169598c8d22b87e9f2690174ebb271129"
+    },
+    {
+      "path": "en/aligner/special_tokens_map.json",
+      "size": 96,
+      "sha256": "9046da57c270c8e74d0f38832b4adce269c9d914ef21d2a0925e7772152dd793"
+    },
+    {
+      "path": "en/aligner/tokenizer_config.json",
+      "size": 10315,
+      "sha256": "0a9b22ce1ad69715cfe97c08627cb2f8836bfbdcebb52943e9a58b3f9e80ddd8"
+    },
+    {
+      "path": "en/aligner/vocab.json",
+      "size": 957,
+      "sha256": "83682f2cac897e3a99982b590803fcbe3c779ce27e9e837ecb4c5806886cacba"
+    },
+    {
+      "path": "zh/chunker/config.json",
+      "size": 1975,
+      "sha256": "87c989b8caf1f1e40b1389916ed88b249156782e05675ae3085497cb125d1a16"
+    },
+    {
+      "path": "zh/chunker/model.safetensors",
+      "size": 1262618920,
+      "sha256": "562f72fa934393ad45147e021d4139acc90604f5e95496dcc57e6fe7f53f58a5"
+    },
+    {
+      "path": "zh/chunker/preprocessor_config.json",
+      "size": 255,
+      "sha256": "e881cb4d0aba9d543f1864fc339ad67169598c8d22b87e9f2690174ebb271129"
+    },
+    {
+      "path": "zh/chunker/special_tokens_map.json",
+      "size": 96,
+      "sha256": "9046da57c270c8e74d0f38832b4adce269c9d914ef21d2a0925e7772152dd793"
+    },
+    {
+      "path": "zh/chunker/tokenizer_config.json",
+      "size": 31912,
+      "sha256": "cec9e433ac59e22ddcdbf1a848ae795a9592693cc3329cf4002a5b982a45d14a"
+    },
+    {
+      "path": "zh/chunker/vocab.json",
+      "size": 2817,
+      "sha256": "d6f04e0975899e7f66b16ffa6427214db8a905492ab06baa47ba862f1f72c12a"
+    },
+    {
+      "path": "zh/aligner/config.json",
+      "size": 1975,
+      "sha256": "68905d712d0418a4c4323684421ec451e1a8dbb438f72602eac555144f43be90"
+    },
+    {
+      "path": "zh/aligner/model.safetensors",
+      "size": 1262614820,
+      "sha256": "b1141fceffd80f38655ee8d23cc4bf06e1f4dfe664c528c1efad77b92dd4f235"
+    },
+    {
+      "path": "zh/aligner/preprocessor_config.json",
+      "size": 255,
+      "sha256": "e881cb4d0aba9d543f1864fc339ad67169598c8d22b87e9f2690174ebb271129"
+    },
+    {
+      "path": "zh/aligner/special_tokens_map.json",
+      "size": 96,
+      "sha256": "9046da57c270c8e74d0f38832b4adce269c9d914ef21d2a0925e7772152dd793"
+    },
+    {
+      "path": "zh/aligner/tokenizer_config.json",
+      "size": 31578,
+      "sha256": "abc5a9170b6149d2c6bf3593de23bcfbc7ed799bdbf888ce78f20c1092aeae08"
+    },
+    {
+      "path": "zh/aligner/vocab.json",
+      "size": 2798,
+      "sha256": "cca23fd4413ba8030bbb8ca9db05889b77adea75eb4230686b572fc32bbca27c"
+    },
+    {
+      "path": "zh/word.dict",
+      "size": 3395931,
+      "sha256": "ecbbbdf4f772d219fbdcbc1e6c3a9d1f521194203ce36e8e166c7a2213619796"
+    },
+    {
+      "path": "en/word.dict",
+      "size": 3592761,
+      "sha256": "f3bd6683d6eb821868d7d636896e448a55a729f7eabeb4df9313c15856366eec"
+    }
+  ]
+}

@@ -39,10 +39,12 @@ def _make_snapshot(
                 }
             )
     dictionary_path: str | None = None
-    if language == "zh":
-        dictionary_path = "zh/word.dict"
+    if language in ("zh", "en"):
+        dictionary_path = f"{language}/word.dict"
         dictionary = snapshot / dictionary_path
-        dictionary.write_text("日 r iz4\n", encoding="utf-8")
+        dictionary.write_text(
+            "日 r iz4\n" if language == "zh" else "word W ER1 D\n", encoding="utf-8"
+        )
         entries.append(
             {
                 "path": dictionary_path,
@@ -58,7 +60,7 @@ def _make_snapshot(
         language_manifest["dictionary_path"] = dictionary_path
     manifest = {
         "schema_version": 2,
-        "bundle_version": "2026-09-18-zh-aishell1",
+        "bundle_version": model_download.MODEL_BUNDLE_VERSION,
         "languages": {language: language_manifest},
         "files": entries,
     }
@@ -96,8 +98,8 @@ def test_validate_snapshot_returns_local_bundle(
     assert bundle.chunker_dir == snapshot / "en/chunker"
     assert bundle.aligner_dir == snapshot / "en/aligner"
     assert bundle.manifest_path == snapshot / "model_manifest.json"
-    assert bundle.dictionary_path is None
-    assert model_download.has_validated_system_dictionary(bundle) is False
+    assert bundle.dictionary_path == snapshot / "en/word.dict"
+    assert model_download.has_validated_system_dictionary(bundle) is True
 
 
 def test_validate_snapshot_rejects_manifest_trust_root_mismatch(
@@ -209,12 +211,12 @@ def test_mandarin_snapshot_rejects_dictionary_hash_mismatch(
         model_download.validate_model_snapshot(snapshot, language="zh")
 
 
-def test_pinned_model_contract_matches_0_4_release() -> None:
-    assert model_download.DEFAULT_MODEL_RELEASE == "v0.4.0a1"
-    assert model_download.DEFAULT_MODEL_REVISION == "6720609c167c8ddcd09ea4cb9223aeb569150df8"
+def test_pinned_model_contract_matches_0_6_release() -> None:
+    assert model_download.DEFAULT_MODEL_RELEASE == "candidate-0.6.0a1"
+    assert model_download.DEFAULT_MODEL_REVISION == "f815136bd3e6390e2e6d439eb4974d596eecf61f"
     assert (
         model_download.MODEL_MANIFEST_SHA256
-        == "7ab9057cba1b51fb91ab434f893d4915358729bcc411e3aceca9e0b67883df36"
+        == "40d653578dcfcdf5ce04709ab0a7815810ac853dbe8560aa978683f1324c966c"
     )
 
 
@@ -298,3 +300,201 @@ def test_download_wraps_network_error_without_sensitive_exception_text(
     serialized = json.dumps(caught.value.to_dict())
     assert "token@example" not in serialized
     assert caught.value.context["exception_type"] == "RuntimeError"
+
+
+@pytest.mark.parametrize("language", ["en", "zh"])
+@pytest.mark.parametrize("damage", ["missing", "size", "hash"])
+def test_selective_repair(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    language: str,
+    damage: str,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    import huggingface_hub
+
+    from flexaligner import cli, model_repair, model_status
+
+    snap = _make_snapshot(tmp_path, monkeypatch, language=language)
+    name = language + "/word.dict"
+    target = snap / name
+    original = target.read_bytes()
+    expected = {
+        f["path"]: (f["size"], f["sha256"])
+        for f in json.loads((snap / "model_manifest.json").read_text())["files"]
+    }
+    monkeypatch.setattr(model_status, "snapshot_dir", lambda cache: snap)
+    monkeypatch.setattr(model_status, "catalog_files", lambda code: expected)
+    monkeypatch.setattr(model_repair, "snapshot_dir", lambda cache: snap)
+    if damage == "missing":
+        target.rename(tmp_path / "saved.dict")
+    else:
+        target.write_bytes(b"X" * (len(original) if damage == "hash" else 1))
+    quick = model_status.inspect_model(tmp_path, language)
+    assert quick.status == {"hash": "installed", "size": "invalid", "missing": "incomplete"}[damage]
+    assert model_status.inspect_model(tmp_path, language, verify=True).repairable
+    calls = []
+
+    def download(**kwargs: Any) -> str:
+        calls.append(kwargs)
+        target.write_bytes(original)
+        return str(target)
+
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", download)
+    cmd = [
+        "models",
+        "fetch",
+        "--language",
+        language,
+        "--model-source",
+        "official",
+        "--repair",
+        "--model-cache-dir",
+        str(tmp_path),
+    ]
+    assert cli.main(cmd) == 3
+    assert not calls
+    assert cli.main([*cmd, "--yes"]) == 0
+    assert len(calls) == 1
+    assert calls[0]["filename"] == name
+    assert calls[0]["force_download"] == (damage != "missing")
+    assert calls[0]["token"] is False
+    assert calls[0]["revision"] == model_download.DEFAULT_MODEL_REVISION
+    assert calls[0]["endpoint"] == model_download.OFFICIAL_ENDPOINT
+    assert json.loads(capsys.readouterr().out)["dictionary"] == str(target)
+    assert cli.main([*cmd, "--yes"]) == 0
+    assert len(calls) == 1
+
+
+def test_repair_rejects_untrusted_manifest_and_extras(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from flexaligner import model_repair, model_status
+
+    snap = _make_snapshot(tmp_path, monkeypatch)
+    monkeypatch.setattr(model_status, "snapshot_dir", lambda cache: snap)
+    monkeypatch.setattr(model_status, "catalog_files", lambda code: {})
+    for change in (snap / "en/unknown", snap / "model_manifest.json"):
+        change.write_text("invalid")
+        with pytest.raises(ModelValidationError, match="trusted manifest"):
+            model_repair.repair_models(
+                tmp_path, "en", "official", lambda _: pytest.fail("unexpected confirmation")
+            )
+        assert change.read_text() == "invalid"
+
+
+def test_repair_revalidates_download(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import huggingface_hub
+
+    from flexaligner import model_repair, model_status
+
+    snap = _make_snapshot(tmp_path, monkeypatch)
+    monkeypatch.setattr(model_status, "snapshot_dir", lambda cache: snap)
+    monkeypatch.setattr(model_repair, "snapshot_dir", lambda cache: snap)
+    expected = {
+        f["path"]: (f["size"], f["sha256"])
+        for f in json.loads((snap / "model_manifest.json").read_text())["files"]
+    }
+    monkeypatch.setattr(model_status, "catalog_files", lambda code: expected)
+    (snap / "en/word.dict").write_text("bad")
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", lambda **kwargs: None)
+    with pytest.raises(ModelValidationError, match="size"):
+        model_repair.repair_models(tmp_path, "en", "official", lambda _: True)
+
+
+def test_model_recovery_does_not_leak_private_url(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import errno
+
+    monkeypatch.delenv("HF_HUB_OFFLINE", raising=False)
+    for exc in (PermissionError(), OSError(errno.ENOSPC, "no space"), TimeoutError("secret-url")):
+        error = model_download.download_error(
+            exc, tmp_path / "模型 cache", "mirror", "zh", repair=True
+        )
+        assert "secret-url" not in str(error.to_dict())
+        cmd = error.context["suggested_command"]
+        if isinstance(exc, TimeoutError):
+            assert "official" in str(cmd) and "--repair" in str(cmd) and "模型 cache" in str(cmd)
+        else:
+            assert cmd is None
+
+
+def test_interrupted_repair_preserves_regular_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import huggingface_hub
+
+    from flexaligner import model_repair, model_status
+
+    snap = _make_snapshot(tmp_path, monkeypatch)
+    expected = {
+        f["path"]: (f["size"], f["sha256"])
+        for f in json.loads((snap / "model_manifest.json").read_text())["files"]
+    }
+    monkeypatch.setattr(model_status, "catalog_files", lambda code: expected)
+    monkeypatch.setattr(model_status, "snapshot_dir", lambda cache: snap)
+    monkeypatch.setattr(model_repair, "snapshot_dir", lambda cache: snap)
+    path = snap / "en/word.dict"
+    path.write_text("invalid")
+
+    def interrupt(**kwargs: Any) -> None:
+        assert not path.exists()
+        assert kwargs["filename"] == "en/word.dict"
+        raise TimeoutError("do not echo")
+
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", interrupt)
+    with pytest.raises(ModelDownloadError) as caught:
+        model_repair.repair_models(tmp_path, "en", "mirror", lambda _: True)
+    assert path.read_text() == "invalid"
+    assert "do not echo" not in str(caught.value.to_dict())
+
+
+@pytest.mark.parametrize("kind", ["wrong-link", "dangling", "copy"])
+def test_hub_repair_real_cache_layout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    """Exercise the actual Hub cache writer. Only HTTP and metadata are stubbed."""
+    from huggingface_hub import file_download as hub
+
+    from flexaligner import model_repair, model_status
+
+    revision = "1" * 40
+    monkeypatch.setattr(model_download, "DEFAULT_MODEL_REVISION", revision)
+    snap = model_status.snapshot_dir(tmp_path)
+    snap.parent.mkdir(parents=True)
+    _make_snapshot(tmp_path, monkeypatch).rename(snap)
+    expected = {
+        f["path"]: (f["size"], f["sha256"])
+        for f in json.loads((snap / "model_manifest.json").read_text())["files"]
+    }
+    monkeypatch.setattr(model_status, "catalog_files", lambda code: expected)
+    target = snap / "en/word.dict"
+    original = target.read_bytes()
+    target.rename(tmp_path / "original")
+    other = tmp_path / "other"
+    if kind == "copy":
+        target.write_bytes(b"X" * len(original))
+    else:
+        if kind == "wrong-link":
+            other.write_bytes(b"X" * len(original))
+        try:
+            target.symlink_to(other)
+        except OSError:
+            pytest.skip("Symlink creation unavailable")
+    hits = []
+
+    def metadata(**kwargs: Any) -> tuple[Any, ...]:
+        hits.append(kwargs["filename"])
+        return ("https://example.invalid/fixture", "2" * 40, revision, len(original), None, None)
+
+    def transfer(url: str, temp_file: Any, **kwargs: Any) -> None:
+        temp_file.write(original)
+
+    monkeypatch.setattr(hub, "_get_metadata_or_catch_error", metadata)
+    monkeypatch.setattr(hub, "http_get", transfer)
+    model_repair.repair_models(tmp_path, "en", "official", lambda _: True)
+    assert hits == ["en/word.dict"]
+    assert target.read_bytes() == original
+    if kind == "wrong-link":
+        assert other.read_bytes() == b"X" * len(original)

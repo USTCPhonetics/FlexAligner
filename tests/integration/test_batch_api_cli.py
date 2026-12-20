@@ -173,6 +173,7 @@ def test_batch_system_dictionary_punctuation_matches_single(tmp_path: Path) -> N
     manifest = tmp_path / "manifest.json"
     manifest.write_text("{}", encoding="utf-8")
     models = _validated_bundle(
+        language=Language.ZH,
         chunker_dir=fixture.models.chunker_dir,
         aligner_dir=fixture.models.aligner_dir,
         manifest_path=manifest,

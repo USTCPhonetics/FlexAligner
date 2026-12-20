@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import os
 import re
+import shlex
 from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -14,14 +16,16 @@ from .contracts import Language, LocalModelBundle
 from .errors import ModelCacheMissError, ModelDownloadError, ModelValidationError
 
 DEFAULT_MODEL_REPO = "USTCPhonetics/FlexAligner"
-DEFAULT_MODEL_RELEASE = "v0.4.0a1"
-DEFAULT_MODEL_REVISION = "6720609c167c8ddcd09ea4cb9223aeb569150df8"
+DEFAULT_MODEL_RELEASE = "candidate-0.6.0a1"
+DEFAULT_MODEL_REVISION = "f815136bd3e6390e2e6d439eb4974d596eecf61f"
 DEFAULT_MODEL_LANGUAGE = "en"
 MIRROR_ENDPOINT = "https://hf-mirror.com"
 OFFICIAL_ENDPOINT = "https://huggingface.co"
 MODEL_MANIFEST = "model_manifest.json"
-MODEL_MANIFEST_SHA256 = "7ab9057cba1b51fb91ab434f893d4915358729bcc411e3aceca9e0b67883df36"
-MODEL_BUNDLE_VERSION = "2026-09-18-zh-aishell1"
+MODEL_MANIFEST_SHA256 = "40d653578dcfcdf5ce04709ab0a7815810ac853dbe8560aa978683f1324c966c"
+_LEGACY_ZH_SHA256 = "7ab9057cba1b51fb91ab434f893d4915358729bcc411e3aceca9e0b67883df36"
+MODEL_BUNDLE_VERSION = "2026-12-20-bilingual-cmudict"
+_LEGACY_ZH_VERSION = "2026-09-18-zh-aishell1"
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _MODEL_FILENAMES = (
     "config.json",
@@ -36,7 +40,7 @@ _ENGLISH_MODEL_FILES = tuple(
     for role in ("chunker", "aligner")
     for filename in _MODEL_FILENAMES
 )
-_ALLOW_PATTERNS = (MODEL_MANIFEST, *_ENGLISH_MODEL_FILES)
+_ALLOW_PATTERNS = (MODEL_MANIFEST, *_ENGLISH_MODEL_FILES, "en/word.dict")
 
 
 _VALIDATION_TOKEN = object()
@@ -45,7 +49,8 @@ _VALIDATION_TOKEN = object()
 class _ValidatedLocalModelBundle(LocalModelBundle):
     """Internal identity tied to the exact paths checked by the validator."""
 
-    __slots__ = ("_validated_paths",)
+    __slots__ = ("_language", "_validated_paths")
+    _language: Language
     _validated_paths: tuple[Path, Path, Path, Path | None]
 
     def __init__(
@@ -55,9 +60,10 @@ class _ValidatedLocalModelBundle(LocalModelBundle):
         aligner_dir: Path,
         manifest_path: Path,
         dictionary_path: Path | None,
+        language: Language | None = None,
         _validation_token: object | None = None,
     ) -> None:
-        if _validation_token is not _VALIDATION_TOKEN:
+        if language is None or _validation_token is not _VALIDATION_TOKEN:
             raise TypeError("validated model bundles can only be created by snapshot validation")
         super().__init__(
             chunker_dir=chunker_dir,
@@ -65,6 +71,7 @@ class _ValidatedLocalModelBundle(LocalModelBundle):
             manifest_path=manifest_path,
             dictionary_path=dictionary_path,
         )
+        object.__setattr__(self, "_language", language)
         object.__setattr__(
             self,
             "_validated_paths",
@@ -78,21 +85,26 @@ def _validated_bundle(
     aligner_dir: Path,
     manifest_path: Path,
     dictionary_path: Path | None,
+    language: Language,
 ) -> LocalModelBundle:
     return _ValidatedLocalModelBundle(
         chunker_dir=chunker_dir,
         aligner_dir=aligner_dir,
         manifest_path=manifest_path,
         dictionary_path=dictionary_path,
+        language=language,
         _validation_token=_VALIDATION_TOKEN,
     )
 
 
-def has_validated_system_dictionary(models: LocalModelBundle) -> bool:
+def has_validated_system_dictionary(
+    models: LocalModelBundle, *, language: Language | None = None
+) -> bool:
     """Return whether ``models`` carries a validator-authenticated dictionary."""
 
     return (
         isinstance(models, _ValidatedLocalModelBundle)
+        and (language is None or models._language is language)
         and models.manifest_path is not None
         and models.dictionary_path is not None
         and models._validated_paths
@@ -126,8 +138,7 @@ def _model_files(language: Language | str) -> tuple[str, ...]:
 
 def _allow_patterns(language: Language | str) -> tuple[str, ...]:
     code = _language_code(language)
-    dictionary = (f"{code}/word.dict",) if code == Language.ZH.value else ()
-    return (MODEL_MANIFEST, *_model_files(code), *dictionary)
+    return (MODEL_MANIFEST, *_model_files(code), f"{code}/word.dict")
 
 
 def default_model_cache_dir(environ: Mapping[str, str] | None = None) -> Path:
@@ -171,26 +182,36 @@ def find_cached_models(
 
     code = _language_code(language)
     selected_cache = default_model_cache_dir() if cache_dir is None else cache_dir.expanduser()
-    try:
-        snapshot = _snapshot_download(
-            repo_id=DEFAULT_MODEL_REPO,
-            revision=DEFAULT_MODEL_REVISION,
-            cache_dir=str(selected_cache),
-            local_files_only=True,
-            allow_patterns=list(_allow_patterns(code)),
-            token=False,
-        )
-    except Exception as error:
-        if _is_local_cache_miss(error):
+    from .model_status import snapshot_dir
+
+    root = snapshot_dir(selected_cache)
+    if not root.is_dir():
+        try:
+            snapshot = _snapshot_download(
+                repo_id=DEFAULT_MODEL_REPO,
+                revision=DEFAULT_MODEL_REVISION,
+                cache_dir=str(selected_cache),
+                local_files_only=True,
+                allow_patterns=list(_allow_patterns(code)),
+                token=False,
+            )
+        except Exception as error:
+            if _is_local_cache_miss(error):
+                return None
+            raise ModelDownloadError(
+                "Unable to inspect the local model cache",
+                context={
+                    "cache_dir": str(selected_cache),
+                    "exception_type": type(error).__name__,
+                },
+            ) from error
+        root = Path(snapshot)
+    # Hub shares a revision directory across language-specific allow_patterns.
+    if not (root / code).exists() and not (root / code).is_symlink():
+        manifest = root / MODEL_MANIFEST
+        if manifest.is_file() and _sha256(manifest) == MODEL_MANIFEST_SHA256:
             return None
-        raise ModelDownloadError(
-            "Unable to inspect the local model cache",
-            context={
-                "cache_dir": str(selected_cache),
-                "exception_type": type(error).__name__,
-            },
-        ) from error
-    return validate_model_snapshot(Path(snapshot), language=code)
+    return validate_model_snapshot(root, language=code, allow_legacy_zh=False)
 
 
 def download_english_models(
@@ -237,19 +258,87 @@ def download_models(
             endpoint=endpoint,
             force_download=force_download,
         )
+    except ModelDownloadError:
+        raise
     except Exception as error:
-        raise ModelDownloadError(
-            "Model download failed; no alternate endpoint was tried",
-            context={
-                "cache_dir": str(selected_cache),
-                "endpoint": endpoint,
-                "exception_type": type(error).__name__,
-                "repo_id": DEFAULT_MODEL_REPO,
-                "revision": DEFAULT_MODEL_REVISION,
-                "language": code,
-            },
-        ) from error
-    return validate_model_snapshot(Path(snapshot), language=code)
+        raise download_error(error, selected_cache, source, code) from error
+    return validate_model_snapshot(Path(snapshot), language=code, allow_legacy_zh=False)
+
+
+def fetch_command(cache: Path, code: str, source: str, *, repair: bool = False) -> str:
+    args = [
+        "flexaligner",
+        "models",
+        "fetch",
+        "--language",
+        code,
+        "--model-source",
+        source,
+        "--model-cache-dir",
+        str(cache),
+    ]
+    if repair:
+        args.append("--repair")
+    if os.name == "nt":
+        return " ".join(
+            "'" + arg.replace("'", "''") + "'" if i == 8 else arg for i, arg in enumerate(args)
+        )
+    return shlex.join(args)
+
+
+def download_error(
+    error: Exception, cache: Path, source: str, code: str, *, repair: bool = False
+) -> ModelDownloadError:
+    # Hub versions wrap transport exceptions differently. Never echo the original URL.
+    kinds = {base.__name__ for base in type(error).__mro__}
+    status = getattr(getattr(error, "response", None), "status_code", None)
+    alternate = "official" if source == "mirror" else "mirror"
+    reason = "Check network access and run flexaligner models list --verify"
+    suggest = False
+    if isinstance(error, OSError) and error.errno == errno.ENOSPC:
+        reason = "Insufficient disk space in the model cache"
+    elif isinstance(error, PermissionError):
+        reason = "Cache permission denied. Choose a writable --model-cache-dir"
+    elif (
+        os.getenv("HF_HUB_OFFLINE", "").upper() in {"1", "YES", "TRUE", "ON"}
+        or type(error).__name__ == "OfflineModeIsEnabled"
+    ):
+        reason = "Hugging Face is offline. Check HF_HUB_OFFLINE"
+    elif status in (401, 403, 404):
+        reason = (
+            "Check repository access"
+            if status != 404
+            else "Check revision and mirror synchronization"
+        )
+        suggest = True
+    elif kinds & {
+        "Timeout",
+        "TimeoutError",
+        "SSLError",
+        "ConnectionError",
+        "LocalEntryNotFoundError",
+    }:
+        reason = (
+            "Check TLS certificates and proxy settings"
+            if "SSLError" in kinds
+            else "Connection failed or timed out"
+        )
+        suggest = True
+    return ModelDownloadError(
+        "Model download failed. " + reason + ". No alternate endpoint was tried",
+        context={
+            "cache_dir": str(cache),
+            "endpoint": endpoint_for_source(source),
+            "exception_type": type(error).__name__,
+            "repo_id": DEFAULT_MODEL_REPO,
+            "revision": DEFAULT_MODEL_REVISION,
+            "language": code,
+            "http_status": status,
+            "suggested_command": fetch_command(cache, code, alternate, repair=repair)
+            if suggest
+            else None,
+        },
+    )
 
 
 def require_cached_english_models(*, cache_dir: Path | None = None) -> LocalModelBundle:
@@ -286,7 +375,9 @@ def validate_english_snapshot(snapshot: Path) -> LocalModelBundle:
     return validate_model_snapshot(snapshot, language=Language.EN)
 
 
-def validate_model_snapshot(snapshot: Path, *, language: Language | str) -> LocalModelBundle:
+def validate_model_snapshot(
+    snapshot: Path, *, language: Language | str, allow_legacy_zh: bool = True
+) -> LocalModelBundle:
     """Validate one language subset of a Hub snapshot against the built-in manifest."""
 
     code = _language_code(language)
@@ -297,7 +388,8 @@ def validate_model_snapshot(snapshot: Path, *, language: Language | str) -> Loca
         )
     manifest_path = snapshot / MODEL_MANIFEST
     actual_manifest_digest = _sha256(manifest_path) if manifest_path.is_file() else None
-    if actual_manifest_digest != MODEL_MANIFEST_SHA256:
+    legacy = allow_legacy_zh and code == "zh" and actual_manifest_digest == _LEGACY_ZH_SHA256
+    if not legacy and actual_manifest_digest != MODEL_MANIFEST_SHA256:
         raise ModelValidationError(
             "Model manifest does not match the built-in trust root",
             context={
@@ -312,7 +404,7 @@ def validate_model_snapshot(snapshot: Path, *, language: Language | str) -> Loca
             "Unsupported model manifest schema",
             context={"path": str(manifest_path), "schema_version": manifest.get("schema_version")},
         )
-    if manifest.get("bundle_version") != MODEL_BUNDLE_VERSION:
+    if manifest.get("bundle_version") != (_LEGACY_ZH_VERSION if legacy else MODEL_BUNDLE_VERSION):
         raise ModelValidationError(
             "Unexpected model bundle version",
             context={"path": str(manifest_path), "bundle_version": manifest.get("bundle_version")},
@@ -334,17 +426,10 @@ def validate_model_snapshot(snapshot: Path, *, language: Language | str) -> Loca
             context={"language": code},
         )
     raw_dictionary_path = selected_language.get("dictionary_path")
-    expected_dictionary_path: str | None = None
-    if code == Language.ZH.value:
-        expected_dictionary_path = f"{code}/word.dict"
-        if raw_dictionary_path != expected_dictionary_path:
-            raise ModelValidationError(
-                "Mandarin model manifest has an unexpected dictionary path",
-                context={"language": code, "dictionary_path": raw_dictionary_path},
-            )
-    elif raw_dictionary_path is not None:
+    expected_dictionary_path = f"{code}/word.dict"
+    if raw_dictionary_path != expected_dictionary_path:
         raise ModelValidationError(
-            "English model manifest must not declare a dictionary path",
+            "Model manifest has an unexpected dictionary path",
             context={"language": code, "dictionary_path": raw_dictionary_path},
         )
 
@@ -391,8 +476,7 @@ def validate_model_snapshot(snapshot: Path, *, language: Language | str) -> Loca
         expected[raw_path] = (size, digest)
 
     expected_files = set(_model_files(code))
-    if expected_dictionary_path is not None:
-        expected_files.add(expected_dictionary_path)
+    expected_files.add(expected_dictionary_path)
     if set(expected) != expected_files:
         raise ModelValidationError(
             "Language model manifest does not contain the exact built-in file set",
@@ -430,9 +514,8 @@ def validate_model_snapshot(snapshot: Path, *, language: Language | str) -> Loca
         chunker_dir=snapshot / code / "chunker",
         aligner_dir=snapshot / code / "aligner",
         manifest_path=manifest_path,
-        dictionary_path=(
-            snapshot / expected_dictionary_path if expected_dictionary_path is not None else None
-        ),
+        language=Language(code),
+        dictionary_path=snapshot / expected_dictionary_path,
     )
 
 

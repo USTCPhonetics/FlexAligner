@@ -1,0 +1,49 @@
+{
+  "calibrated": false,
+  "pronunciation_warnings": [],
+  "schema_version": "2",
+  "score_kind": "chunker_emission_geometric_mean",
+  "words": [
+    {
+      "chunker_pronunciation": [
+        "r",
+        "i4"
+      ],
+      "log_value": -2.3956781774759293,
+      "pronunciation_source": "user",
+      "value": 0.09111086862687659,
+      "word": "日",
+      "word_index": 0
+    },
+    {
+      "chunker_pronunciation": [
+        "ve4"
+      ],
+      "log_value": -0.03757584095001221,
+      "pronunciation_source": "system",
+      "value": 0.9631213709111401,
+      "word": "月",
+      "word_index": 1
+    },
+    {
+      "chunker_pronunciation": [
+        "u2"
+      ],
+      "log_value": -1.505486249923706,
+      "pronunciation_source": "system",
+      "value": 0.22190936418228072,
+      "word": "无",
+      "word_index": 2
+    },
+    {
+      "chunker_pronunciation": [
+        "i1"
+      ],
+      "log_value": -0.7133205533027649,
+      "pronunciation_source": "system",
+      "value": 0.4900143741524317,
+      "word": "一",
+      "word_index": 3
+    }
+  ]
+}

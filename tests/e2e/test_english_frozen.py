@@ -31,6 +31,7 @@ from flexaligner import (
     TextGridOutput,
 )
 from flexaligner.textgrid import parse_textgrid_long, validate_textgrid_structure
+from tests.e2e.frozen_metadata import check_metadata
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MANIFEST_PATH = REPO_ROOT / "tests" / "fixtures" / "e2e" / "asset_manifest.json"
@@ -280,7 +281,7 @@ def test_frozen_english_release_e2e_fixture_matches_reference(
     assert not output_path.with_name(output_path.name + ".tmp").exists()
     assert not metadata_path.with_name(metadata_path.name + ".tmp").exists()
     assert result.output_sha256 == _sha256(output_path) == EXPECTED_TEXTGRID_SHA256
-    assert _sha256(metadata_path) == EXPECTED_METADATA_SHA256
+    check_metadata(metadata_path, "new", EXPECTED_METADATA_SHA256)
 
     parsed = parse_textgrid_long(output_path)
     validate_textgrid_structure(

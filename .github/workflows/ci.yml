@@ -92,6 +92,18 @@ jobs:
           python -m pip install --upgrade pip==26.1.2
           python -m pip install -e packages/flexaligner-g2p-en
           python -m pip install --only-binary=numpy --group test -e ".[zh,audio]"
+      - name: Check offline model listing in PowerShell
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          HF_HUB_OFFLINE: '1'
+        run: |
+          $cache = Join-Path $env:RUNNER_TEMP ("Flex 模型 " + [guid]::NewGuid())
+          flexaligner models list --model-cache-dir "$cache"
+          if ($LASTEXITCODE -ne 0) { throw "models list failed" }
+          $result = flexaligner models list --json --model-cache-dir "$cache" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $result.models.Count -ne 2) { throw "missing models" }
+          if (Test-Path $cache) { throw "list created a cache" }
       - name: Run network-denied fast suite with branch coverage
         run: >-
           python -m pytest

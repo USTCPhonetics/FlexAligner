@@ -1121,3 +1121,52 @@ def test_recovery_failure_poison_prevents_factory_reuse(
     assert len(runtime.load_calls) == loads
     factory.close()
     factory.close()
+
+
+def test_legacy_pos_conv_reaches_transformers_with_modern_keys(monkeypatch, tmp_path):
+    runtime, model_dir = _installed_runtime(monkeypatch, tmp_path)
+    (model_dir / "model.safetensors").touch()
+    prefix = "wav2vec2.encoder.pos_conv_embed.conv."
+    g, v, other = object(), object(), object()
+    tensors = {prefix + "weight_g": g, prefix + "weight_v": v, "other": other}
+
+    class Archive:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def metadata(self):
+            return {"format": "pt"}
+
+        def keys(self):
+            return list(tensors)
+
+        def get_tensor(self, k):
+            return tensors[k]
+
+    monkeypatch.setitem(
+        sys.modules, "safetensors", SimpleNamespace(safe_open=lambda *a, **kw: Archive())
+    )
+    with LocalHuggingFaceInferenceFactory().chunker_session(model_dir, num_threads=1):
+        pass
+    assert runtime.load_calls[-1][2]["state_dict"] == {
+        prefix + "parametrizations.weight.original0": g,
+        prefix + "parametrizations.weight.original1": v,
+        "other": other,
+    }
+    tensors[prefix + "parametrizations.weight.original0"] = g
+    with pytest.raises(ValueError, match="conflicting"):
+        hf_local._pos_conv_options(model_dir)
+    tensors.pop(prefix + "parametrizations.weight.original0")
+    tensors.pop(prefix + "weight_g")
+    with (
+        pytest.raises(ModelValidationError),
+        LocalHuggingFaceInferenceFactory().chunker_session(model_dir, num_threads=1),
+    ):
+        pass
+    tensors.pop(prefix + "weight_v")
+    tensors[prefix + "parametrizations.weight.original0"] = g
+    tensors[prefix + "parametrizations.weight.original1"] = v
+    assert hf_local._pos_conv_options(model_dir) == {}

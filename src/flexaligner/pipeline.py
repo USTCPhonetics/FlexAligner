@@ -20,8 +20,6 @@ from .adapters.lexicon_file import (
     PronouncingLexicon,
     TokenVocabulary,
     load_dense_token_vocab,
-    load_lexicon,
-    merge_lexicons,
     normalize_transcript,
     validate_aligner_vocabulary,
     validate_local_model_dir,
@@ -82,10 +80,10 @@ from .errors import (
     UnreachableAlignmentError,
 )
 from .language_validation import (
-    validate_lexicon_language,
     validate_model_language,
     validate_transcript_language,
 )
+from .lexicon_policy import resolve_lexicon
 from .model_download import has_validated_system_dictionary
 from .ports import CtcPosterior, LocalInferenceFactoryPort
 from .pronunciation import G2PPort, oov_words, resolve_effective_lexicon
@@ -147,23 +145,7 @@ class AlignmentPipeline:
             words = segment_mandarin(request.transcript)
         _reject_reserved_words(words)
         _check_transcript_limit(words, options)
-        system_lexicon = (
-            load_lexicon(models.dictionary_path, source="system")
-            if has_validated_system_dictionary(models) and models.dictionary_path is not None
-            else None
-        )
-        user_lexicon = (
-            load_lexicon(lexicon_path, source="user") if lexicon_path is not None else None
-        )
-        if system_lexicon is not None and user_lexicon is not None:
-            lexicon = merge_lexicons(system_lexicon, user_lexicon)
-        elif system_lexicon is not None:
-            lexicon = system_lexicon
-        elif user_lexicon is not None:
-            lexicon = user_lexicon
-        else:
-            raise ConfigurationError("No lexicon source is available for alignment")
-        validate_lexicon_language(lexicon, options.language)
+        lexicon = resolve_lexicon(models, options.language, lexicon_path)
 
         chunker_dir = validate_local_model_dir(models.chunker_dir, "chunker model")
         aligner_dir = validate_local_model_dir(models.aligner_dir, "aligner model")
@@ -495,11 +477,10 @@ def _validate_pipeline_contracts(
     if options.language not in {Language.EN, Language.ZH} or options.device is Device.MPS:
         raise ConfigurationError("Pipeline accepts English/Mandarin on auto, CPU or CUDA")
     if lexicon_path is None and not (
-        options.language is Language.ZH and has_validated_system_dictionary(models)
+        has_validated_system_dictionary(models, language=options.language)
     ):
         raise ConfigurationError(
-            "lexicon_path is required unless a validated Mandarin model bundle supplies "
-            "dictionary_path"
+            "lexicon_path is required unless a validated model bundle supplies dictionary_path"
         )
     if not isinstance(request.audio_path, Path):
         raise ConfigurationError("request.audio_path must be a pathlib.Path")

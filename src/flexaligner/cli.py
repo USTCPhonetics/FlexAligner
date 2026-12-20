@@ -115,6 +115,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     models_parser = subparsers.add_parser("models", help="Model cache management.")
     model_subparsers = models_parser.add_subparsers(dest="models_command")
+    listing = model_subparsers.add_parser(
+        "list", help="List supported languages and local model status offline."
+    )
+    listing.add_argument("--json", dest="as_json", action="store_true")
+    listing.add_argument(
+        "--verify", action="store_true", help="Read and hash all installed model files."
+    )
+    listing.add_argument("--model-cache-dir", type=Path)
     fetch_parser = model_subparsers.add_parser(
         "fetch", help="Fetch and validate one pinned public language model bundle."
     )
@@ -122,6 +130,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--language",
         choices=[item.value for item in Language],
         default=Language.EN.value,
+    )
+    fetch_parser.add_argument(
+        "--repair",
+        action="store_true",
+        help="Repair only missing or damaged files in a trusted snapshot.",
     )
     fetch_parser.add_argument("--model-cache-dir", type=Path)
     fetch_parser.add_argument(
@@ -132,7 +145,7 @@ def build_parser() -> argparse.ArgumentParser:
     fetch_parser.add_argument(
         "--yes",
         action="store_true",
-        help="Authorize download without an interactive prompt.",
+        help="Authorize download. On validation failure, --yes alone forces a full redownload.",
     )
 
     audio_parser = subparsers.add_parser("audio", help="Optional explicit audio conversion.")
@@ -220,7 +233,16 @@ def _resolve_cli_models(args: argparse.Namespace) -> LocalModelBundle:
             },
         )
     if chunker is not None and aligner is not None:
+        if args.lexicon is None:
+            raise ConfigurationError("Explicit local model directories require --lexicon.")
         return LocalModelBundle(chunker_dir=chunker, aligner_dir=aligner)
+    if args.lexicon is not None:
+        from .adapters.lexicon_file import load_lexicon
+        from .language_validation import validate_lexicon_language
+
+        validate_lexicon_language(
+            load_lexicon(args.lexicon, source="user"), Language(args.language)
+        )
     return _resolve_or_download_models(
         cache_dir=args.model_cache_dir,
         source=args.model_source,
@@ -231,12 +253,25 @@ def _resolve_cli_models(args: argparse.Namespace) -> LocalModelBundle:
 
 def _run_models_fetch(args: argparse.Namespace) -> None:
     language = Language(args.language)
-    models = _resolve_or_download_models(
-        cache_dir=args.model_cache_dir,
-        source=args.model_source,
-        assume_yes=args.yes,
-        language=language,
-    )
+    if args.repair:
+        from .model_repair import repair_models
+
+        cache = (
+            args.model_cache_dir.expanduser() if args.model_cache_dir else default_model_cache_dir()
+        )
+        models = repair_models(
+            cache,
+            language.value,
+            args.model_source or _default_model_source(),
+            lambda prompt: args.yes or (sys.stdin.isatty() and _prompt_yes_no(prompt)),
+        )
+    else:
+        models = _resolve_or_download_models(
+            cache_dir=args.model_cache_dir,
+            source=args.model_source,
+            assume_yes=args.yes,
+            language=language,
+        )
     print(
         json.dumps(
             {
@@ -288,12 +323,12 @@ def _resolve_or_download_models(
             source=selected_source,
         )
     if not sys.stdin.isatty():
-        raise _cache_miss(selected_cache, language=language)
+        raise _cache_miss(selected_cache, language=language, source=selected_source)
     if not _prompt_yes_no(
         f"Default {language.value} models were not found. Download about 2.4 GiB from "
         f"{DEFAULT_MODEL_REPO}@{DEFAULT_MODEL_RELEASE}? [y/N] "
     ):
-        raise _cache_miss(selected_cache, language=language)
+        raise _cache_miss(selected_cache, language=language, source=selected_source)
 
     if cache_dir is None:
         entered_cache = _prompt_line(f"Cache directory [{selected_cache}]: ")
@@ -304,9 +339,11 @@ def _resolve_or_download_models(
                 return cached
     if source is None:
         entered_source = _prompt_line(
-            "Download source [mirror/official] (default: mirror, https://hf-mirror.com): "
+            f"Download source [mirror/official] (default: {selected_source}): "
         ).lower()
-        if entered_source in ("", "mirror", "m"):
+        if not entered_source:
+            selected_source = _default_model_source()
+        elif entered_source in ("mirror", "m"):
             selected_source = "mirror"
         elif entered_source in ("official", "o"):
             selected_source = "official"
@@ -373,10 +410,12 @@ def _prompt_line(prompt: str) -> str:
     return sys.stdin.readline().strip()
 
 
-def _cache_miss(cache_dir: Path, *, language: Language = Language.EN) -> ModelCacheMissError:
-    suggested_command = "flexaligner models fetch --yes"
-    if language is Language.ZH:
-        suggested_command += " --language zh"
+def _cache_miss(
+    cache_dir: Path, *, source: str = "mirror", language: Language = Language.EN
+) -> ModelCacheMissError:
+    from .model_download import fetch_command
+
+    suggested_command = fetch_command(cache_dir, language.value, source) + " --yes"
     return ModelCacheMissError(
         f"Default {language.value} models are not cached and no download was authorized",
         context={
@@ -398,6 +437,14 @@ def _dispatch(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None
         return
     if args.command == "align":
         _run_align(args)
+        return
+    if args.command == "models" and args.models_command == "list":
+        from .model_status import list_models
+
+        cache = (
+            args.model_cache_dir.expanduser() if args.model_cache_dir else default_model_cache_dir()
+        )
+        args.list_exit_code = list_models(cache, verify=args.verify, as_json=args.as_json)
         return
     report = get_capabilities()
     if args.command == "batch":
@@ -484,7 +531,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         print(json.dumps(failure.to_dict(), ensure_ascii=False, sort_keys=True), file=sys.stderr)
         return 3
-    return int(getattr(args, "batch_exit_code", 0))
+    return int(getattr(args, "batch_exit_code", getattr(args, "list_exit_code", 0)))
 
 
 if __name__ == "__main__":  # pragma: no cover - exercised through python -m

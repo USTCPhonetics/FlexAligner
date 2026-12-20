@@ -91,7 +91,7 @@ def test_arbitrary_mandarin_dictionary_cannot_satisfy_lexicon_contract(
         ),
     )
 
-    with pytest.raises(public_api.ConfigurationError, match="validated Mandarin model bundle"):
+    with pytest.raises(public_api.ConfigurationError, match="validated model bundle"):
         engine.align(request)
 
 
