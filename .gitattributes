@@ -2,3 +2,6 @@
 /reference/align_single_cpu.py binary
 /tests/fixtures/e2e/english_synthetic.dict binary
 /tests/fixtures/e2e/linux/*.chunker.json -text
+
+# Preserve the exact pinned Hugging Face manifest on Windows.
+/src/flexaligner/assets/model_manifest.json -text
