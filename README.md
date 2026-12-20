@@ -323,17 +323,19 @@ Jiahong Yuan (袁家宏) - University of Science and Technology of China (USTC)
 
 ## 📜 引用 / Citation
 
-If you use FlexAligner in your research, please cite / 如果您在研究中使用 FlexAligner，请引用：
+If you use FlexAligner in your research, please cite our SLT 2026 paper.<br>
+如果您在研究中使用 FlexAligner，请引用我们的 SLT 2026 论文。
+
+[SLT 2026 program / 会议日程 · Paper #117](https://attend.ieee.org/slt-2026/program/#p117)
 
 ```bibtex
-@misc{flexaligner2026,
-  title        = {FlexAligner: Robust Speech--Text Alignment via CTC Chunking and Local Cross-Entropy Alignment},
-  author       = {Wang, Yiming and Yuan, Jiahong},
-  year         = {2026},
-  publisher    = {GitHub},
-  journal      = {GitHub repository},
-  howpublished = {\url{https://github.com/USTCPhonetics/FlexAligner}},
-  organization = {University of Science and Technology of China}
+@inproceedings{flexaligner2026,
+  author    = {Wang, Yiming and Yuan, Jiahong},
+  title     = {{FlexAligner}: Forced Alignment for Speech with Incomplete Transcriptions},
+  booktitle = {2026 IEEE Spoken Language Technology Workshop (SLT)},
+  year      = {2026},
+  address   = {Palermo, Italy},
+  publisher = {IEEE}
 }
 ```
 
