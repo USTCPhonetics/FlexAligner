@@ -154,7 +154,13 @@ def inspect_model(cache: Path, code: str, *, verify: bool = False) -> Inventory:
 def list_models(cache: Path, *, verify: bool, as_json: bool) -> int:
     import os
     import shlex
+    import sys
     from subprocess import list2cmdline
+
+    def display(text: str) -> str:
+        # Keep Unicode on consoles and avoid encoding failures on redirected output.
+        encoding = getattr(sys.stdout, "encoding", None) or "utf-8"
+        return text.encode(encoding, errors="backslashreplace").decode(encoding)
 
     rows = [inspect_model(cache, lang, verify=verify).row(cache) for lang in ("en", "zh")]
     if as_json:
@@ -169,12 +175,13 @@ def list_models(cache: Path, *, verify: bool, as_json: bool) -> int:
                     check="full" if verify else "quick",
                     models=rows,
                 ),
-                ensure_ascii=False,
+                # PowerShell can pipe JSON through a legacy Windows code page.
+                ensure_ascii=True,
             )
         )
     else:
         print(f"FlexAligner Models   {md.DEFAULT_MODEL_REPO}@{md.DEFAULT_MODEL_RELEASE}")
-        print(f"Revision: {md.DEFAULT_MODEL_REVISION}\nCache: {cache}\n")
+        print(f"Revision: {md.DEFAULT_MODEL_REVISION}\nCache: {display(str(cache))}\n")
         print("Language    ID   Status           Files    Size       Dictionary")
         for r in rows:
             name = "English" if r["language"] == "en" else "Mandarin"
@@ -190,7 +197,7 @@ def list_models(cache: Path, *, verify: bool, as_json: bool) -> int:
                 if r[key]:
                     print(f"{lang} {key}: {', '.join(r[key])}")
             if command := r["next_command"]:
-                print(list2cmdline(command) if os.name == "nt" else shlex.join(command))
+                print(display(list2cmdline(command) if os.name == "nt" else shlex.join(command)))
             elif r["status"] in {"unreadable", "invalid", "incomplete"}:
                 print(
                     f"{lang}: Check cache permissions and the shared manifest or use another --model-cache-dir."

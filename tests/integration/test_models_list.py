@@ -115,3 +115,20 @@ def test_invalid_user_dictionary_fails_before_network(
         )
         == 3
     )
+
+
+def test_model_list_legacy_pipe(tmp_path, monkeypatch):
+    import io
+    import sys
+
+    cache = tmp_path / "语音 models"
+    for extra in ([], ["--json"]):
+        stream = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+        monkeypatch.setattr(sys, "stdout", stream)
+        assert cli.main(["models", "list", "--model-cache-dir", str(cache), *extra]) == 0
+        stream.flush()
+        output = stream.buffer.getvalue().decode("cp1252")
+        if extra:
+            assert json.loads(output)["cache_dir"] == str(cache)
+        else:
+            assert "Mandarin" in output
